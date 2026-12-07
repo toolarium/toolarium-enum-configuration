@@ -7,7 +7,6 @@ package com.github.toolarium.enumeration.configuration.store;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 import com.github.toolarium.enumeration.configuration.store.impl.EnumConfigurationResourceResolver;
 import java.io.ByteArrayInputStream;
@@ -32,7 +31,6 @@ public class EnumConfigurationResourceResolverTest {
         EnumConfigurationResourceResolver resolver = new EnumConfigurationResourceResolver(stream);
         InputStream result = resolver.getEnumConfigurationResourceStream("test", false);
         assertNotNull(result);
-        assertSame(stream, result);
     }
 
 

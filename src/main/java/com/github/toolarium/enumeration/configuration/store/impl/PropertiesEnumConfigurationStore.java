@@ -53,7 +53,7 @@ public class PropertiesEnumConfigurationStore extends AbstractBaseTypeEnumConfig
      *
      * @return the properties
      */
-    public Properties getProperties() {
+    public synchronized Properties getProperties() {
         return new SortedProperties((Properties) properties.clone());
     }
 
@@ -63,15 +63,13 @@ public class PropertiesEnumConfigurationStore extends AbstractBaseTypeEnumConfig
      *
      * @param properties the properties
      */
-    public void setProperties(Properties properties) {
-        this.properties = properties;
-
-        // get keys
+    public synchronized void setProperties(Properties properties) {
         Set<String> result = new HashSet<>();
         for (Object key : properties.keySet()) {
             result.add("" + key);
         }
-        keySet = result;
+        this.properties = properties;
+        this.keySet = result;
     }
 
 
@@ -79,11 +77,11 @@ public class PropertiesEnumConfigurationStore extends AbstractBaseTypeEnumConfig
      * @see com.github.toolarium.enumeration.configuration.store.impl.AbstractBaseEnumConfigurationStore#loadConfiguration(java.lang.String)
      */
     @Override
-    protected String loadConfiguration(String configurationKeyName) throws EnumConfigurationStoreException {
+    protected synchronized String loadConfiguration(String configurationKeyName) throws EnumConfigurationStoreException {
         if (configurationKeyName == null || configurationKeyName.isBlank()) {
             return null;
         }
-        
+
         return properties.getProperty(configurationKeyName);
     }
 
@@ -92,14 +90,12 @@ public class PropertiesEnumConfigurationStore extends AbstractBaseTypeEnumConfig
      * @see com.github.toolarium.enumeration.configuration.store.impl.AbstractBaseEnumConfigurationStore#writeConfiguration(java.lang.String, java.lang.String)
      */
     @Override
-    protected <D> void writeConfiguration(String configurationKeyName, String configurationValue) throws EnumConfigurationStoreException {
+    protected synchronized <D> void writeConfiguration(String configurationKeyName, String configurationValue) throws EnumConfigurationStoreException {
         if (configurationKeyName != null && !configurationKeyName.isBlank()) {
-            LOG.debug("Write [" + configurationKeyName + "]");
-            
-            if (!keySet.contains(configurationKeyName)) {
-                keySet.add(configurationKeyName);
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("Write [{}]", configurationKeyName);
             }
-
+            keySet.add(configurationKeyName);
             properties.setProperty(configurationKeyName, configurationValue);
         }
     }
@@ -109,28 +105,26 @@ public class PropertiesEnumConfigurationStore extends AbstractBaseTypeEnumConfig
      * @see com.github.toolarium.enumeration.configuration.store.impl.AbstractBaseEnumConfigurationStore#deleteConfiguration(java.lang.String)
      */
     @Override
-    protected <D> String deleteConfiguration(String configurationKeyName) throws EnumConfigurationStoreException {
+    protected synchronized <D> String deleteConfiguration(String configurationKeyName) throws EnumConfigurationStoreException {
         if (configurationKeyName == null || configurationKeyName.isBlank()) {
             return null;
         }
 
-        LOG.debug("Delete [" + configurationKeyName + "]");
-        String value = loadConfiguration(configurationKeyName);
-        properties.remove(configurationKeyName);
-        
-        if (keySet.contains(configurationKeyName)) {
-            keySet.remove(configurationKeyName);
+        if (LOG.isDebugEnabled()) {
+            LOG.debug("Delete [{}]", configurationKeyName);
         }
-
+        String value = properties.getProperty(configurationKeyName);
+        properties.remove(configurationKeyName);
+        keySet.remove(configurationKeyName);
         return value;
     }
-    
+
 
     /**
      * @see com.github.toolarium.enumeration.configuration.store.impl.AbstractBaseEnumConfigurationStore#readKeys()
      */
     @Override
-    protected Set<String> readKeys() throws EnumConfigurationStoreException {
+    protected synchronized Set<String> readKeys() throws EnumConfigurationStoreException {
         return new TreeSet<String>(keySet);
     }
 }

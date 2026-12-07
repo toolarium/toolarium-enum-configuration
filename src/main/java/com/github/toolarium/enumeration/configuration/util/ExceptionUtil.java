@@ -177,7 +177,7 @@ public final class ExceptionUtil {
             constructor = exceptionClass.getDeclaredConstructor(String.class);
         } catch (NoSuchMethodException | SecurityException ex) {
             IllegalArgumentException e = new IllegalArgumentException("Could not found constructor for exception " + exceptionClass + ": " + ex.getMessage() + " for [" + msg + "]");
-            ex.setStackTrace(e.getStackTrace());
+            e.setStackTrace(ex.getStackTrace());
             throw e;
         }
 
@@ -186,7 +186,7 @@ public final class ExceptionUtil {
             exception = constructor.newInstance(msg);
         } catch (InstantiationException | IllegalAccessException | IllegalArgumentException | InvocationTargetException ex) {
             IllegalArgumentException e = new IllegalArgumentException("Could not instantiate exception " + exceptionClass + ": " + ex.getMessage() + " for [" + msg + "]");
-            e.setStackTrace(e.getStackTrace());
+            e.setStackTrace(ex.getStackTrace());
             throw e;
         }
         

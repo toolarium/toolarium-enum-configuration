@@ -5,13 +5,16 @@
  */
 package com.github.toolarium.enumeration.configuration.store;
 
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.github.toolarium.enumeration.configuration.annotation.EnumConfiguration;
 import com.github.toolarium.enumeration.configuration.annotation.EnumKeyValueConfiguration;
 import com.github.toolarium.enumeration.configuration.annotation.EnumKeyValueConfiguration.DataType;
 import com.github.toolarium.enumeration.configuration.processor.MyEnumConfiguration;
+import com.github.toolarium.enumeration.configuration.store.exception.EnumConfigurationStoreException;
 import com.github.toolarium.enumeration.configuration.store.impl.PropertiesEnumConfigurationStore;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
@@ -183,6 +186,64 @@ public class EnumConfigurationStorePropertiesTest {
     }
 
     
+    /**
+     * Empty string values must not be silently dropped by writeConfigurationValueList.
+     * For optional fields (0..1) "" is a valid stored value and must round-trip.
+     * For mandatory fields (1..1) "" must reach validation and throw, not be silently swallowed.
+     */
+    @Test
+    public void writeConfigurationValueListEmptyStringRoundTrip() {
+        // --- optional field: "" must be stored and readable ---
+        PropertiesEnumConfigurationStore configurationStore = new PropertiesEnumConfigurationStore();
+
+        // Prime the annotation-based schema cache via the enum-constant read path
+        configurationStore.readConfigurationValue(MyConfigTest.OPTIONAL_TAG);
+
+        Properties input = new Properties();
+        input.setProperty("com.github.toolarium.enumeration.configuration.store.enumconfigurationstorepropertiestest$myconfigtest#optional_tag", "");
+        configurationStore.writeConfigurationValueList(input);
+
+        IEnumConfigurationValue<?> stored = configurationStore.readConfigurationValueIgnoreDefault(MyConfigTest.OPTIONAL_TAG);
+        assertNotNull("empty string must be stored for an optional field, not silently dropped", stored);
+        assertEquals("", stored.toString());
+
+        // --- mandatory field: "" must NOT be silently dropped — validation must throw ---
+        PropertiesEnumConfigurationStore configurationStore2 = new PropertiesEnumConfigurationStore();
+        configurationStore2.writeConfigurationValue(MyEnumConfiguration.HINT, "initial"); // prime cache
+
+        Properties mandatory = new Properties();
+        mandatory.setProperty("com.github.toolarium.enumeration.configuration.processor.myenumconfiguration#hint", "");
+        assertThrows(EnumConfigurationStoreException.class, () -> configurationStore2.writeConfigurationValueList(mandatory),
+                     "empty string on a mandatory field must throw, not be silently dropped");
+    }
+
+
+    /**
+     * Deleting a mandatory entry removes the stored value; the annotation default is returned on next read.
+     * Deleting an optional entry removes the stored value; null is returned on next read.
+     */
+    @Test
+    public void deleteConfigurationValueMandatoryAndOptional() {
+        PropertiesEnumConfigurationStore configurationStore = new PropertiesEnumConfigurationStore();
+
+        // --- mandatory field (1..1 with default) ---
+        configurationStore.writeConfigurationValue(MyConfigTest.FIRST, 99);
+        assertEquals(Long.valueOf(99), configurationStore.readConfigurationValueIgnoreDefault(MyConfigTest.FIRST).getValue());
+
+        assertEquals(Long.valueOf(99), configurationStore.deleteConfigurationValue(MyConfigTest.FIRST).getValue());
+        assertNull(configurationStore.readConfigurationValueIgnoreDefault(MyConfigTest.FIRST));
+        assertEquals(Long.valueOf(11), configurationStore.readConfigurationValue(MyConfigTest.FIRST).getValue()); // falls back to default
+
+        // --- optional field (0..1, no default) ---
+        configurationStore.writeConfigurationValue(MyConfigTest.OPTIONAL_TAG, "hello");
+        assertEquals("hello", configurationStore.readConfigurationValueIgnoreDefault(MyConfigTest.OPTIONAL_TAG).getValue());
+
+        assertEquals("hello", configurationStore.deleteConfigurationValue(MyConfigTest.OPTIONAL_TAG).getValue());
+        assertNull(configurationStore.readConfigurationValueIgnoreDefault(MyConfigTest.OPTIONAL_TAG));
+        assertNull(configurationStore.readConfigurationValue(MyConfigTest.OPTIONAL_TAG)); // no default → null
+    }
+
+
     @EnumConfiguration(description = "The description")
     public enum MyConfigTest {
         @EnumKeyValueConfiguration(description =  "First description.", dataType = DataType.NUMBER, defaultValue = "11", exampleValue = "42")
@@ -195,6 +256,9 @@ public class EnumConfigurationStorePropertiesTest {
         THIRD,
         
         @EnumKeyValueConfiguration(description =  "Hostname description.", exampleValue = "second host")
-        HOSTNAME;
+        HOSTNAME,
+
+        @EnumKeyValueConfiguration(description =  "Optional tag.", exampleValue = "tag", cardinality = "0..1")
+        OPTIONAL_TAG;
     }
 }

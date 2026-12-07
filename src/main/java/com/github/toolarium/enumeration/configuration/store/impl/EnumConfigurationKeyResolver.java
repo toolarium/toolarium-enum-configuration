@@ -37,6 +37,7 @@ public class EnumConfigurationKeyResolver implements IEnumConfigurationKeyResolv
     private Map<Object, String> configurationKeyMap;
     private Map<String, Object> configurationKeyNameMap;
     private Map<String, EnumConfigurations> loadedEnumConfigurationsMap;
+    private Set<String> failedConfigurationKeys;
     private IEnumConfigurationResourceResolver enumConfigurationResourceResolver;
     private boolean ignoreCase;
 
@@ -69,6 +70,7 @@ public class EnumConfigurationKeyResolver implements IEnumConfigurationKeyResolv
         configurationKeyMap = new ConcurrentHashMap<Object, String>();
         configurationKeyNameMap = new ConcurrentHashMap<String, Object>();
         loadedEnumConfigurationsMap = new ConcurrentHashMap<String, EnumConfigurations>();
+        failedConfigurationKeys = ConcurrentHashMap.newKeySet();
         this.enumConfigurationResourceResolver = enumConfigurationResourceResolver;
         this.ignoreCase = ignoreCase;
     }
@@ -164,55 +166,69 @@ public class EnumConfigurationKeyResolver implements IEnumConfigurationKeyResolv
             return null;
         }
         
-        EnumConfigurations loadedEnumConfigurations = loadedEnumConfigurationsMap.get(configurationKeyNameSplit[0]);
-        if (loadedEnumConfigurations == null) {
-            LOG.debug("Try to resolve configuration key [" + configurationKeyNameSplit[0] + "]...");
-            
+        final String configurationKeyPrefix = configurationKeyNameSplit[0];
+        if (failedConfigurationKeys.contains(configurationKeyPrefix)) {
+            throw new EnumConfigurationStoreException("Could not load enum configuration information for key [" + configurationKeyPrefix + "] (cached failure).");
+        }
+        EnumConfigurations loadedEnumConfigurations = loadedEnumConfigurationsMap.computeIfAbsent(configurationKeyPrefix, key -> {
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("Try to resolve configuration key [{}]...", key);
+            }
+
             if (enumConfigurationResourceResolver == null) {
                 throw new EnumConfigurationStoreException("Not supported resource input stream!");
             }
-            
-            InputStream enumConfigurationResourceInputStream = enumConfigurationResourceResolver.getEnumConfigurationResourceStream(configurationKeyNameSplit[0], ignoreCase);
-            if (enumConfigurationResourceInputStream != null) {
-                LOG.debug("Load enum configuration information for key [" + configurationKeyNameSplit[0] + "]...");
 
+            InputStream stream = enumConfigurationResourceResolver.getEnumConfigurationResourceStream(key, ignoreCase);
+            if (stream == null) {
+                return null;
+            }
+
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("Load enum configuration information for key [{}]...", key);
+            }
+            try {
+                EnumConfigurations loaded = EnumConfigurationResourceFactory.getInstance().load(stream);
+                if (loaded != null) {
+                    LOG.info("Successful load enum configuration [{} v{}].", loaded.getName(), loaded.getVersion());
+                    if (LOG.isDebugEnabled()) {
+                        LOG.debug("Loaded enum configuration information: {}", loaded);
+                    }
+                } else {
+                    LOG.warn("Could not load enum configuration information for key [{}]!", key);
+                }
+                return loaded;
+            } catch (IOException ioex) {
+                failedConfigurationKeys.add(key);
+                throw new EnumConfigurationStoreException("Could not load enum configuration information for key [" + key + "]: " + ioex.getMessage(), ioex);
+            } finally {
                 try {
-                    loadedEnumConfigurations = EnumConfigurationResourceFactory.getInstance().load(enumConfigurationResourceInputStream);
-                    if (loadedEnumConfigurations != null) {
-                        LOG.info("Successful load enum configuration [" + loadedEnumConfigurations.getName() + " v" + loadedEnumConfigurations.getVersion() + "].");
-                        loadedEnumConfigurationsMap.put(configurationKeyNameSplit[0], loadedEnumConfigurations);
-                        
-                        if (LOG.isDebugEnabled()) {
-                            LOG.debug("Loaded enum configuration information: " + loadedEnumConfigurations);
-                        }
-                    } else {
-                        LOG.warn("Could not load enum configuration information for key [" + configurationKeyNameSplit[0] + "]!");
-                    }
-
-                    try {
-                        enumConfigurationResourceInputStream.close();                                
-                    } catch (Exception ce) {
-                        // null
-                    }
-                    
-                } catch (IOException ioex) {
-                    LOG.warn("Could not load enum configuration information for key [" + configurationKeyNameSplit[0] + "], invalid content:\n" + ioex.getMessage());
+                    stream.close();
+                } catch (Exception ce) {
+                    LOG.warn("Could not close enum configuration resource stream for key [{}]: {}", key, ce.getMessage());
                 }
             }
-        } else {
-            LOG.debug("Found configuration " + configurationKeyNameSplit[0] + "] in cache.");
+        });
+        if (loadedEnumConfigurations != null) {
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("Found configuration [{}] in cache.", configurationKeyPrefix);
+            }
         }
-        
+
         EnumKeyValueConfiguration enumKeyValueConfiguration = null;
         if (loadedEnumConfigurations != null) {
-            LOG.debug("Select configuration [" + configurationKeyNameSplit[0] + "]...");
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("Select configuration [{}]...", configurationKeyNameSplit[0]);
+            }
             EnumConfiguration<EnumKeyValueConfiguration> loadedEnumConfiguration = null;
             if (ignoreCase) {
                 Set<EnumConfiguration<? extends EnumKeyConfiguration>> set = loadedEnumConfigurations.getEnumConfigurationList();
                 if (set != null) {
                     for (EnumConfiguration<? extends EnumKeyConfiguration> e : set) {
                         if (e.getName().equalsIgnoreCase(configurationKeyNameSplit[0])) {
-                            LOG.debug("Configuration key [" + configurationKeyName + "] found (" + e.getName() + ").");
+                            if (LOG.isDebugEnabled()) {
+                                LOG.debug("Configuration key [{}] found ({}).", configurationKeyName, e.getName());
+                            }
                             loadedEnumConfiguration = (EnumConfiguration<EnumKeyValueConfiguration>)e;
                             break;
                         }
@@ -221,18 +237,20 @@ public class EnumConfigurationKeyResolver implements IEnumConfigurationKeyResolv
             } else {
                 loadedEnumConfiguration = (EnumConfiguration<EnumKeyValueConfiguration>)loadedEnumConfigurations.get(configurationKeyNameSplit[0]);
                 if (loadedEnumConfiguration != null) {
-                    LOG.debug("Configuration key [" + configurationKeyName + "] found.");
+                    if (LOG.isDebugEnabled()) {
+                        LOG.debug("Configuration key [{}] found.", configurationKeyName);
+                    }
                 }
             }
-            
+
             if (loadedEnumConfiguration != null) {
                 for (EnumKeyValueConfiguration restoredEnumKeyValueConfiguration : loadedEnumConfiguration.getKeyList()) {
-                    if ((ignoreCase && configurationKeyNameSplit[1].equalsIgnoreCase(restoredEnumKeyValueConfiguration.getKey())) 
+                    if ((ignoreCase && configurationKeyNameSplit[1].equalsIgnoreCase(restoredEnumKeyValueConfiguration.getKey()))
                         || (!ignoreCase && configurationKeyNameSplit[1].equals(restoredEnumKeyValueConfiguration.getKey()))) {
                         // found;
-                        LOG.debug("Resolved enum configuration for key [" + configurationKeyName + "].");
                         if (LOG.isDebugEnabled()) {
-                            LOG.debug("Resolved enum configuration for key [" + configurationKeyName + "]: " + loadedEnumConfiguration);
+                            LOG.debug("Resolved enum configuration for key [{}].", configurationKeyName);
+                            LOG.debug("Resolved enum configuration for key [{}]: {}", configurationKeyName, loadedEnumConfiguration);
                         }
                         
                         enumKeyValueConfiguration = restoredEnumKeyValueConfiguration;
@@ -242,7 +260,7 @@ public class EnumConfigurationKeyResolver implements IEnumConfigurationKeyResolv
             }
             
             if (enumKeyValueConfiguration == null) {
-                LOG.warn("Could not resolve enum configuration for key [" + configurationKeyName + "]!");
+                LOG.warn("Could not resolve enum configuration for key [{}]!", configurationKeyName);
             }
         }                
         
@@ -257,6 +275,7 @@ public class EnumConfigurationKeyResolver implements IEnumConfigurationKeyResolv
         configurationKeyMap.clear();
         configurationKeyNameMap.clear();
         loadedEnumConfigurationsMap.clear();
+        failedConfigurationKeys.clear();
     }
 
     
@@ -321,7 +340,7 @@ public class EnumConfigurationKeyResolver implements IEnumConfigurationKeyResolv
 
         String configurationKeyName = inputConfigurationKeyName.trim();
         String[] split = configurationKeyName.split(getConfigurationKeySeparator());
-        if (split.length < 2) {
+        if (split.length != 2) {
             return null;
         }
         

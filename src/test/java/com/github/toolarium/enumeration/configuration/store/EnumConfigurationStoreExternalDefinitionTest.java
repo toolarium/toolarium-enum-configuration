@@ -170,24 +170,26 @@ public class EnumConfigurationStoreExternalDefinitionTest extends AbstractEnumCo
     public void readWriteDataInvalidSourceContentEnumConfiguration() throws ValidationException, IOException {
         // Initialize the properties configuration store with external source
         PropertiesEnumConfigurationStore configurationStore = new PropertiesEnumConfigurationStore(new EnumConfigurationResourceResolver(new ByteArrayInputStream("abcd = gg".getBytes())));
-        
+
         String configurationKeyName = configurationStore.getEnumConfigurationKeyResolver().createConfigurationKeyName(CLASSNAME, ENUM_CONFIGURATION_KEY_NAME);
-        assertNull(configurationStore.readConfigurationValue(configurationKeyName));
-        
-        // read not existing value
+        final String expectedMsgPrefix = "Could not load enum configuration information for key [" + CLASSNAME.toLowerCase() + "]";
+
+        // reading with invalid JSON source throws EnumConfigurationStoreException
+        EnumConfigurationStoreException readException = Assertions.assertThrows(EnumConfigurationStoreException.class, () -> {
+            configurationStore.readConfigurationValue(configurationKeyName);
+        });
+        Assertions.assertTrue(readException.getMessage().startsWith(expectedMsgPrefix));
+
+        // writing also throws — invalid JSON source, schema cannot be loaded
         EnumConfigurationStoreException exception1 = Assertions.assertThrows(EnumConfigurationStoreException.class, () -> {
             configurationStore.writeConfigurationValue(configurationKeyName, "other-hosts");
         });
-        assertEquals(INVALID_CONFIGURATION_FOUND_FOR_KEY + configurationKeyName + INVALID_ENUM_KEY_CONFIGURATION, exception1.getMessage());
-        assertEquals(START_BRACKED + configurationKeyName + END_BRACKED, exception1.keySet().toString());
-        assertEquals("other-hosts", exception1.getInvalidConfigurationValue(configurationKeyName).toString());
+        Assertions.assertTrue(exception1.getMessage().startsWith(expectedMsgPrefix));
 
         EnumConfigurationStoreException exception2 = Assertions.assertThrows(EnumConfigurationStoreException.class, () -> {
             configurationStore.writeConfigurationValue(configurationKeyName, "7");
         });
-        assertEquals(INVALID_CONFIGURATION_FOUND_FOR_KEY + configurationKeyName + INVALID_ENUM_KEY_CONFIGURATION, exception2.getMessage());
-        assertEquals(START_BRACKED + configurationKeyName + END_BRACKED, exception2.keySet().toString());
-        assertEquals("7", exception2.getInvalidConfigurationValue(configurationKeyName).toString());
+        Assertions.assertTrue(exception2.getMessage().startsWith(expectedMsgPrefix));
     }
 
     

@@ -101,10 +101,12 @@ public abstract class AbstractEnumConfigurationValidator implements IEnumConfigu
      */
     @Override
     public <D> Collection<D> validate(EnumKeyValueConfiguration enumKeyValueConfiguration, String input) throws ValidationException {
-        
-        validate(enumKeyValueConfiguration);
-        
-        return validate(enumKeyValueConfiguration.getDataType(), 
+
+        if (enumKeyValueConfiguration == null) {
+            throw new ValidationException("Invalid enumKeyConfiguration!");
+        }
+
+        return validate(enumKeyValueConfiguration.getDataType(),
                         enumKeyValueConfiguration.getCardinality(),
                         enumKeyValueConfiguration.isUniqueness(),
                         enumKeyValueConfiguration.getValueSize(),
@@ -161,7 +163,7 @@ public abstract class AbstractEnumConfigurationValidator implements IEnumConfigu
             throw new ValidationException("Invalid description, the description is too short!");
         }
         
-        if (descriptionSplit[0].toUpperCase().charAt(0) != descriptionSplit[0].charAt(0)) {
+        if (!Character.isUpperCase(descriptionSplit[0].codePointAt(0))) {
             throw new ValidationException("Invalid description, it must begin with a capital letter!");
         }
         
@@ -284,9 +286,7 @@ public abstract class AbstractEnumConfigurationValidator implements IEnumConfigu
         try {
             return validateValue("exampleValue", dataType, exampleValueCardinality, isUniqueness, valueSize, enumerationValue, exampleValue);
         } catch (ValidationException ex) {
-            String msg = ex.getMessage();
-            msg = msg.replace("minSize=1", "minSize=" + cardinality.getMinSizeAsString());
-            ValidationException e = ExceptionUtil.getInstance().throwsException(ValidationException.class, "[exampleValue] " + msg, ex.getStackTrace());
+            ValidationException e = ExceptionUtil.getInstance().throwsException(ValidationException.class, "[exampleValue] " + ex.getMessage(), ex.getStackTrace());
             e.setValue(ex.getConfigurationValue(), ex.getConvertedValueList());
             throw e;
         }
@@ -394,7 +394,7 @@ public abstract class AbstractEnumConfigurationValidator implements IEnumConfigu
         if (cardinality == null || cardinality.getMaxSize() == null || cardinality.getMaxSize().intValue() <= 1) {
             // no cardinality
             
-            if (cardinality != null && cardinality.getMinSize() != null && cardinality.getMaxSize().intValue() < cardinality.getMinSize().intValue()) {
+            if (cardinality != null && cardinality.getMinSize() != null && cardinality.getMaxSize() != null && cardinality.getMaxSize().intValue() < cardinality.getMinSize().intValue()) {
                 throw new ValidationException("Invalid cardinality of [" + inputType + "], the min cardinality [" + cardinality.getMinSize() + "] should be <= then max cardinality [" + cardinality.getMaxSize() + "]! ", null);
             }
 
@@ -512,6 +512,9 @@ public abstract class AbstractEnumConfigurationValidator implements IEnumConfigu
         
         @SuppressWarnings("unchecked")
         IEnumKeyConfigurationValueValidator<D, T> validator = (IEnumKeyConfigurationValueValidator<D, T>) EnumKeyValueConfigurationValueValidatorFactory.getInstance().createEnumKeyValueConfigurationValueValidator(dataType, maxSize);
+        if (validator == null) {
+            throw new ValidationException("Could not create validator for data type [" + dataType + "]!");
+        }
         return validator.validateValue(valueSize, input);
     }    
 }

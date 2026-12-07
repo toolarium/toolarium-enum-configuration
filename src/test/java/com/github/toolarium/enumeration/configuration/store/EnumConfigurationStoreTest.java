@@ -368,7 +368,7 @@ public class EnumConfigurationStoreTest extends AbstractEnumConfigurationStoreTe
         configurationStore.writeConfigurationValue(MyEnumConfiguration.ARRAY_SAMPLE, Arrays.asList("105", "106"));
         IEnumConfigurationValue<String> value3 = configurationStore.readConfigurationValue(MyEnumConfiguration.ARRAY_SAMPLE);
         assertNotNull(value3);
-        assertEquals("[105, 106]", value3.toString());
+        assertEquals("[ \"105\", \"106\" ]", value3.toString());
         assertEquals(Long.valueOf(105), value3.getValue());
         assertEquals("[105, 106]", value3.getValueList().toString());
         assertEquals(Long.valueOf(106), value3.getValue());
@@ -381,7 +381,7 @@ public class EnumConfigurationStoreTest extends AbstractEnumConfigurationStoreTe
         assertEquals(START_BRACKED + configurationStore.getEnumConfigurationKeyResolver().resolveConfigurationKeyName(MyEnumConfiguration.ARRAY_SAMPLE) + END_BRACKED, exception3.keySet().toString());
         assertEquals("[ \"107\", \"a\" ]", exception3.getInvalidConfigurationValue(configurationStore.getEnumConfigurationKeyResolver().resolveConfigurationKeyName(MyEnumConfiguration.ARRAY_SAMPLE)).toString());
 
-        assertEquals("{com.github.toolarium.enumeration.configuration.processor.myenumconfiguration#array_sample=[105, 106]}", "" + configurationStore.getProperties());
+        assertEquals("{com.github.toolarium.enumeration.configuration.processor.myenumconfiguration#array_sample=[ \"105\", \"106\" ]}", "" + configurationStore.getProperties());
     }
 
     

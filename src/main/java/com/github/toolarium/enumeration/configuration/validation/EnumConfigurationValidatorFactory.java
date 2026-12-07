@@ -6,7 +6,6 @@
 package com.github.toolarium.enumeration.configuration.validation;
 
 import com.github.toolarium.enumeration.configuration.validation.impl.DefaultEnumConfigurationValidator;
-import java.util.HashMap;
 import java.util.Map;
 
 
@@ -16,9 +15,9 @@ import java.util.Map;
  * @author patrick
  */
 public final class EnumConfigurationValidatorFactory {
-    private IEnumConfigurationStructureValidator structureValidator;
-    private IEnumConfigurationValueValidator valueValidator;
-    private Map<String, IEnumConfigurationStructureValidator> validatorMap;    
+    private volatile IEnumConfigurationStructureValidator structureValidator;
+    private volatile IEnumConfigurationValueValidator valueValidator;
+    private Map<String, IEnumConfigurationStructureValidator> validatorMap;
 
     
     /**
@@ -37,7 +36,7 @@ public final class EnumConfigurationValidatorFactory {
     private EnumConfigurationValidatorFactory() {
         structureValidator = new DefaultEnumConfigurationValidator();
         valueValidator = new DefaultEnumConfigurationValidator();
-        validatorMap = new HashMap<String, IEnumConfigurationStructureValidator>();
+        validatorMap = new java.util.concurrent.ConcurrentHashMap<String, IEnumConfigurationStructureValidator>();
     }
 
     
@@ -65,8 +64,12 @@ public final class EnumConfigurationValidatorFactory {
      * Sets the validator
      *
      * @param structureValidator the structure validator
+     * @throws IllegalArgumentException if the structureValidator is null
      */
     public void setStructureValidator(IEnumConfigurationStructureValidator structureValidator) {
+        if (structureValidator == null) {
+            throw new IllegalArgumentException("Structure validator must not be null!");
+        }
         this.structureValidator = structureValidator;
     }
 
@@ -85,8 +88,12 @@ public final class EnumConfigurationValidatorFactory {
      * Sets the value validator
      *
      * @param valueValidator the value validator
+     * @throws IllegalArgumentException if the valueValidator is null
      */
     public void setValueValidator(IEnumConfigurationValueValidator valueValidator) {
+        if (valueValidator == null) {
+            throw new IllegalArgumentException("Value validator must not be null!");
+        }
         this.valueValidator = valueValidator;
     }
 

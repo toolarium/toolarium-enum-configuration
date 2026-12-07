@@ -49,7 +49,7 @@ public class EnumConfigurationValue<P> implements IEnumConfigurationValue<P> {
         if (iterator == null) {
             newIterator();
         }
-        
+
         return (D) iterator.next();
     }
 

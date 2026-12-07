@@ -43,7 +43,11 @@ public final class JSONUtil {
      * Constructor
      */
     private JSONUtil() {
-        // NOP
+        objectMapper = new ObjectMapper();
+        objectMapper.registerModule(new JavaTimeModule());
+        objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        objectMapper.enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+        objectMapper.enable(SerializationFeature.INDENT_OUTPUT);
     }
 
 
@@ -179,13 +183,6 @@ public final class JSONUtil {
      * @return the object mapper
      */
     private ObjectMapper getMapper() {
-        if (objectMapper == null) {
-            objectMapper = new ObjectMapper();
-            objectMapper.registerModule(new JavaTimeModule());
-            objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-            objectMapper.enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
-            objectMapper.enable(SerializationFeature.INDENT_OUTPUT);
-        }
         return objectMapper;
     }
 }

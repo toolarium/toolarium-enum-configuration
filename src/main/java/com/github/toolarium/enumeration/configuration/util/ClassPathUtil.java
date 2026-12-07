@@ -150,7 +150,7 @@ public final class ClassPathUtil {
                         dirs.add(resource.getFile());
                     }
                 } catch (IOException e) {
-                    LOG.warn("Could not read path: " + packageName + ": " + e.getMessage());
+                    LOG.warn("Could not read path: {}: {}", packageName, e.getMessage());
                 }
             }
         }
@@ -201,23 +201,27 @@ public final class ClassPathUtil {
         try {
             classes.add(Class.forName(className));
             return;
-        } catch (ClassNotFoundException | ExceptionInInitializerError | NoClassDefFoundError e) {
-            // NOP
+        } catch (ClassNotFoundException e) {
+            // try next loader
+        } catch (ExceptionInInitializerError | NoClassDefFoundError e) {
+            LOG.debug("Could not load class [{}] via Class.forName: {}", className, e.getMessage());
         }
 
         try {
             classes.add(Thread.currentThread().getContextClassLoader().loadClass(className));
             return;
-        } catch (ClassNotFoundException | ExceptionInInitializerError | NoClassDefFoundError e) {
-            // NOP
+        } catch (ClassNotFoundException e) {
+            // try next loader
+        } catch (ExceptionInInitializerError | NoClassDefFoundError e) {
+            LOG.debug("Could not load class [{}] via context class loader: {}", className, e.getMessage());
         }
-        
+
         try {
-            // try by system class loader
             classes.add(ClassLoader.getSystemClassLoader().loadClass(className));
-            return;
-        } catch (ClassNotFoundException | ExceptionInInitializerError | NoClassDefFoundError e) {
-            // NOP
+        } catch (ClassNotFoundException e) {
+            // class simply not found — normal during package scan
+        } catch (ExceptionInInitializerError | NoClassDefFoundError e) {
+            LOG.debug("Could not load class [{}] via system class loader: {}", className, e.getMessage());
         }
     }
 }

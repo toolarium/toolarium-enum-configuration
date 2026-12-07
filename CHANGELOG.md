@@ -5,7 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [ 1.3.4 ] - 2026-07-23
+## [ 1.3.4 ] - 2026-12-07
+### Fixed
+- Fixed `writeConfigurationValueList` silently dropping empty string values (`""`). Previously, any entry with an empty string value was discarded without error or log. Empty strings now pass through to validation: for optional fields (`0..1`) they are stored as-is; for mandatory fields (`1..1`) a `EnumConfigurationStoreException` is thrown.
+
+### Added
+- Added tests for empty-string round-trip via `writeConfigurationValueList` covering both optional and mandatory fields.
+- Added tests for `deleteConfigurationValue` on mandatory (with default fallback) and optional (no default) fields.
 
 ## [ 1.3.3 ] - 2026-07-23
 ### Changed

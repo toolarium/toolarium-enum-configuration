@@ -147,7 +147,7 @@ public abstract class AbstractEnumKeyValueConfigurationValueValidator<D, T> impl
         } catch (RuntimeException ex) {
             ValidationException e = new ValidationException(ex.getMessage());
             e.setStackTrace(ex.getStackTrace());
-            throw ex;
+            throw e;
         }
         
         return new MinMaxValue<T>(valueSize.getMinSizeAsString(), min, valueSize.getMaxSizeAsString(), max);

@@ -24,8 +24,8 @@ import com.github.toolarium.enumeration.configuration.validation.value.impl.Time
 import com.github.toolarium.enumeration.configuration.validation.value.impl.TimestampEnumKeyValueConfigurationValueValidator;
 import com.github.toolarium.enumeration.configuration.validation.value.impl.URIEnumKeyValueConfigurationValueValidator;
 import com.github.toolarium.enumeration.configuration.validation.value.impl.UUIDEnumKeyValueConfigurationValueValidator;
-import java.util.EnumMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,8 +37,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class EnumKeyValueConfigurationValueValidatorFactory {
     private static final Logger LOG = LoggerFactory.getLogger(EnumKeyValueConfigurationValueValidatorFactory.class);
-    private final Map<EnumKeyValueConfigurationDataType, IEnumKeyConfigurationValueValidator<?, ?>> validatorCache =
-            new EnumMap<>(EnumKeyValueConfigurationDataType.class);
+    private final Map<EnumKeyValueConfigurationDataType, IEnumKeyConfigurationValueValidator<?, ?>> validatorCache = new ConcurrentHashMap<>();
 
     /**
      * Private class, the only instance of the singelton which will be created by accessing the holder class.
@@ -105,7 +104,10 @@ public final class EnumKeyValueConfigurationValueValidatorFactory {
                     return new StringEnumKeyValueConfigurationValueValidator();
             }
         } catch (Exception e) {
-            LOG.warn("Failed to create validator for data type {}: {}", dataType, e.getMessage(), e);
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("Failed to create validator for data type {}: {}", dataType, e.getMessage(), e);
+            }
+            LOG.warn("Failed to create validator for data type {}: {}", dataType, e.getMessage());
             return null;
         }
     }

@@ -172,10 +172,12 @@ public abstract class AbstractBaseTypeEnumConfigurationStore extends AbstractBas
             return null;
         }
 
-        IEnumConfigurationValue<D> result = readConfigurationValueIgnoreDefault(configurationKey);
         String configurationKeyName = getEnumConfigurationKeyResolver().resolveConfigurationKeyName(configurationKey);
-        deleteConfiguration(configurationKeyName);
-        return result;
+        String rawValue = deleteConfiguration(configurationKeyName);
+        if (rawValue == null) {
+            return null;
+        }
+        return validate(configurationKey, rawValue);
     }
 
 
@@ -259,23 +261,16 @@ public abstract class AbstractBaseTypeEnumConfigurationStore extends AbstractBas
             throw new EnumConfigurationStoreException("Invalid configuration key!");
         }
 
-        String cacheKey = getEnumConfigurationKeyResolver().createConfigurationKeyName(configurationKey.getClass().getName(), configurationKey.name());
-        EnumKeyValueConfiguration enumKeyValueConfiguration = enumKeyValueConfigurationMap.get(cacheKey);
-        if (enumKeyValueConfiguration == null) {
+        final String cacheKey = getEnumConfigurationKeyResolver().createConfigurationKeyName(configurationKey.getClass().getName(), configurationKey.name());
+        return enumKeyValueConfigurationMap.computeIfAbsent(cacheKey, key -> {
             try {
-                enumKeyValueConfiguration = EnumUtil.getInstance().getEnumKeyValueConfigurationAnnotationInformation(configurationKey);
-                if (enumKeyValueConfiguration != null) {
-                    enumKeyValueConfigurationMap.put(cacheKey, enumKeyValueConfiguration);
-                }
+                return EnumUtil.getInstance().getEnumKeyValueConfigurationAnnotationInformation(configurationKey);
             } catch (IllegalArgumentException e) {
                 if (LOG.isDebugEnabled()) {
-                    LOG.debug("Could not get enum configuration from annotation of key [" + cacheKey + "]: " + e.getMessage(), e);
+                    LOG.debug("Could not get enum configuration from annotation of key [{}]: {}", key, e.getMessage(), e);
                 }
-
                 return getEnumKeyValueConfiguration(getEnumConfigurationKeyResolver().resolveConfigurationKeyName(configurationKey));
             }
-        }
-        
-        return enumKeyValueConfiguration;
+        });
     }
 }

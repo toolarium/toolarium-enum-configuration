@@ -160,11 +160,8 @@ public final class EnumKeyValueConfigurationBinaryObjectParser {
         
         if (enumKeyValueConfigurationBinaryObject.getTimestamp() != null) {
             builder.append(enumKeyValueConfigurationBinaryObject.getTimestamp());
-        } else {
-            builder.append(Instant.now());
+            builder.append(EnumKeyValueConfigurationBinaryObjectParser.SEPARATOR);
         }
-
-        builder.append(EnumKeyValueConfigurationBinaryObjectParser.SEPARATOR);
 
         if (enumKeyValueConfigurationBinaryObject.getMimetype() != null && !enumKeyValueConfigurationBinaryObject.getMimetype().isBlank()) {
             builder.append(EnumKeyValueConfigurationBinaryObjectParser.BRACE_START);
@@ -291,11 +288,7 @@ public final class EnumKeyValueConfigurationBinaryObjectParser {
             }
         }
 
-        try {
-            return DateUtil.getInstance().parseTimestamp(inputTimestamp);
-        } catch (Exception ex) {
-            throw ex;
-        }
+        return DateUtil.getInstance().parseTimestamp(inputTimestamp);
     }
 
 

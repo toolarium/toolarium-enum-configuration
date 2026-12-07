@@ -199,24 +199,32 @@ public abstract class AbstractBaseEnumConfigurationStore implements IEnumConfigu
             return new SortedProperties();
         }
 
+        // Phase 1: validate every entry — fail fast before any write so the store stays consistent
+        List<String[]> validated = new ArrayList<>();
+        for (Map.Entry<Object, Object> e : configuration.entrySet()) {
+            String configurationKeyName = ("" + e.getKey()).trim();
+            if (configurationKeyName != null && !configurationKeyName.isBlank()) {
+                String valueStr = null;
+                if (e.getValue() != null) {
+                    valueStr = e.getValue().toString();
+                }
+                if (valueStr != null) {
+                    validate(configurationKeyName, valueStr);
+                    validated.add(new String[]{configurationKeyName, valueStr});
+                }
+            }
+        }
+
+        // Phase 2: all entries valid — snapshot keys to delete, then write
         Set<String> keySetToDelete = null;
         if (removeEntriesWithMissingKey) {
             keySetToDelete = readKeys();
         }
 
-        for (Map.Entry<Object, Object> e: configuration.entrySet()) {
-            String configurationKeyName = ("" + e.getKey()).trim();
-            if (configurationKeyName != null && !configurationKeyName.isBlank()) {
-
-                String valueStr = "" + e.getValue();
-                if (valueStr != null && !valueStr.isEmpty()) {
-                    // remove the updated key from set
-                    if (removeEntriesWithMissingKey && keySetToDelete != null) {
-                        keySetToDelete.remove(configurationKeyName);
-                    }
-                    
-                    writeConfigurationValue(configurationKeyName, valueStr);
-                } 
+        for (String[] entry : validated) {
+            writeConfiguration(entry[0], entry[1]);
+            if (removeEntriesWithMissingKey && keySetToDelete != null) {
+                keySetToDelete.remove(entry[0]);
             }
         }
 
@@ -239,9 +247,12 @@ public abstract class AbstractBaseEnumConfigurationStore implements IEnumConfigu
             return null;
         }
 
-        IEnumConfigurationValue<D> result = readConfigurationValueIgnoreDefault(inputConfigurationKeyName);
-        deleteConfiguration(inputConfigurationKeyName.trim());
-        return result;
+        String configurationKeyName = inputConfigurationKeyName.trim();
+        String rawValue = deleteConfiguration(configurationKeyName);
+        if (rawValue == null) {
+            return null;
+        }
+        return validate(configurationKeyName, rawValue);
     }
 
 
@@ -338,7 +349,7 @@ public abstract class AbstractBaseEnumConfigurationStore implements IEnumConfigu
             Collection<D> valueList = EnumConfigurationValidatorFactory.getInstance().getValueValidator().validate(enumKeyValueConfiguration, value);
             return prepareResult(value, valueList);
         } catch (ValidationException ex) {
-            String msg = "Invalid configuration found for key [" + configurationKeyName + "]: " + ex.getMessage();
+            String msg = "Invalid configuration found for key [" + sanitizeForLog(configurationKeyName) + "]: " + ex.getMessage();
             LOG.warn(msg);
             EnumConfigurationStoreException e = new EnumConfigurationStoreException(msg, ex);
             e.add(configurationKeyName, value, ex.getConvertedValueList());
@@ -435,7 +446,7 @@ public abstract class AbstractBaseEnumConfigurationStore implements IEnumConfigu
         
         if (configurationValue == null) {
             value = null;
-        } else if (configurationValue.getClass().isArray() || configurationValue.getClass().isAssignableFrom(Collection.class)) {
+        } else if (configurationValue.getClass().isArray() || Collection.class.isAssignableFrom(configurationValue.getClass())) {
             List<String> list = new ArrayList<>();
 
             EnumConfigurationStoreException ex = null;
@@ -454,10 +465,10 @@ public abstract class AbstractBaseEnumConfigurationStore implements IEnumConfigu
                             ex = new EnumConfigurationStoreException(msg, e);
                         }
                         ex.add(configurationName, "" + array[i], e.getConvertedValueList());
-                        LOG.warn(msg + " found for key [" + configurationName + "]: " + e.getMessage());
+                        LOG.warn("Invalid configuration found for key [{}]: {}", sanitizeForLog(configurationName), e.getMessage());
                     }
                 }
-            } else if (configurationValue.getClass().isAssignableFrom(Collection.class)) {
+            } else if (Collection.class.isAssignableFrom(configurationValue.getClass())) {
                 for (Object object : (Collection<Object>) configurationValue) {
                     try {
                         list.add(StringTypeConverterFactory.getInstance().getStringTypeConverter().format(enumKeyValueConfiguration.getDataType(), object));
@@ -467,10 +478,10 @@ public abstract class AbstractBaseEnumConfigurationStore implements IEnumConfigu
                             ex = new EnumConfigurationStoreException(msg, e);
                         }
                         ex.add(configurationName, "" + object, e.getConvertedValueList());
-                        LOG.warn(msg + " found for key [" + configurationName + "]: " + e.getMessage());
+                        LOG.warn("Invalid configuration found for key [{}]: {}", sanitizeForLog(configurationName), e.getMessage());
                     }
                 }
-            } 
+            }
 
             if (ex != null) {
                 throw ex;
@@ -501,11 +512,25 @@ public abstract class AbstractBaseEnumConfigurationStore implements IEnumConfigu
 
     
     /**
+     * Sanitize a string for safe log output — strips CR/LF/TAB to prevent log injection.
+     *
+     * @param value the value to sanitize
+     * @return the sanitized value
+     */
+    protected static String sanitizeForLog(String value) {
+        if (value == null) {
+            return null;
+        }
+        return value.replaceAll("[\r\n\t]", "_");
+    }
+
+
+    /**
      * Prepare configuration key names
      *
      * @param inputConfigurationKeyNames the input name list. In case it's null or empty then all keys will be read
      * @return the configuration key names to read
-     * @throws EnumConfigurationStoreException in case the enum configuration cannot be accessed 
+     * @throws EnumConfigurationStoreException in case the enum configuration cannot be accessed
      */
     protected String[] prepareConfigurationNames(String... inputConfigurationKeyNames) throws EnumConfigurationStoreException {
         String[] configurationKeyNames = inputConfigurationKeyNames;
