@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.github.toolarium.enumeration.configuration.annotation.EnumConfiguration;
 import com.github.toolarium.enumeration.configuration.annotation.EnumKeyValueConfiguration;
 import com.github.toolarium.enumeration.configuration.annotation.EnumKeyValueConfiguration.DataType;
+import com.github.toolarium.enumeration.configuration.dto.EnumKeyValueConfigurationBinaryObject;
 import com.github.toolarium.enumeration.configuration.dto.EnumKeyValueConfigurationDataType;
 import com.github.toolarium.enumeration.configuration.dto.IEnumKeyValueConfigurationBinaryObject;
 import com.github.toolarium.enumeration.configuration.processor.MyEnumConfiguration;
@@ -484,13 +485,33 @@ public class EnumConfigurationStoreTest extends AbstractEnumConfigurationStoreTe
         IEnumKeyValueConfigurationBinaryObject object = value.getValue();
         
         assertEquals(MESSAGE_ENCODED, object.getData());
-        assertEquals("[" + content + "]", value.getValueList().toString());        
+        assertEquals("[" + content + "]", value.getValueList().toString());
     }
 
-    
+
+    /**
+     * Test that a binary object without timestamp is stored and read without a generated timestamp
+     */
+    @Test
+    public void readWriteBinaryObjectWithoutTimestamp() {
+        for (String name : Arrays.asList("name.txt", "12345")) {
+            for (MyEnumConfiguration key : Arrays.asList(MyEnumConfiguration.BINARY_SAMPLE, MyEnumConfiguration.BINARY_WITHOUT_DEFAULT_SAMPLE)) {
+                IEnumConfigurationStore configurationStore = new PropertiesEnumConfigurationStore();
+                EnumKeyValueConfigurationBinaryObject object = new EnumKeyValueConfigurationBinaryObject(name, null, "plain/text", MESSAGE_ENCODED);
+                configurationStore.writeConfigurationValue(key, object);
+
+                IEnumConfigurationValue<IEnumKeyValueConfigurationBinaryObject> first = configurationStore.readConfigurationValue(key);
+                IEnumConfigurationValue<IEnumKeyValueConfigurationBinaryObject> second = configurationStore.readConfigurationValue(key);
+                assertEquals(first.toString(), second.toString());
+                assertEquals(object, first.getValue());
+            }
+        }
+    }
+
+
     /**
      * Test read, write and delete value list
-     * @throws IOException In case of an I/O error 
+     * @throws IOException In case of an I/O error
      * @throws ValidationException In case of a validation error
      */
     @Test

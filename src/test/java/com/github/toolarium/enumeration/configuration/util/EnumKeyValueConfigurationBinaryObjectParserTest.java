@@ -6,13 +6,17 @@
 package com.github.toolarium.enumeration.configuration.util;
 
 import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.github.toolarium.enumeration.configuration.dto.EnumKeyValueConfiguration;
 import com.github.toolarium.enumeration.configuration.dto.EnumKeyValueConfigurationBinaryObject;
 import com.github.toolarium.enumeration.configuration.dto.EnumKeyValueConfigurationDataType;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 
 /**
@@ -29,7 +33,10 @@ public class EnumKeyValueConfigurationBinaryObjectParserTest {
     private static final String MIME_TYPE = "mime-type";
     private static final String TIMESTAMP_STRING = "2021-03-15T08:59:22.123Z";
     private static final Instant TIMESTAMP = DateUtil.getInstance().parseTimestamp(TIMESTAMP_STRING);
-    //private static final String MESSAGE = "  my file content  "; 
+    private static final String TIMESTAMP_WITHOUT_FRACTION_STRING = "2021-03-15T08:59:22Z";
+    private static final String TIMESTAMP_NANOSECONDS_STRING = "2024-07-11T11:00:17.718475200Z";
+    private static final List<String> TIMESTAMP_LIKE_NAMES = List.of("12345", "2021-03-15", TIMESTAMP_STRING, TIMESTAMP_WITHOUT_FRACTION_STRING);
+    //private static final String MESSAGE ="  my file content  "; 
     private static final String MESSAGE_ENCODED = "ICBteSBmaWxlIGNvbnRlbnQgIA=="; 
 
 
@@ -198,6 +205,121 @@ public class EnumKeyValueConfigurationBinaryObjectParserTest {
     }
 
     
+    /**
+     * Test that a missing timestamp is never replaced by a generated one
+     */
+    @Test
+    public void testFormatWithoutTimestamp() {
+        final String content = BRACE_START + MIME_TYPE + BRACE_END + MESSAGE_ENCODED;
+
+        assertEquals(NAME + PIPE + content, EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(NAME, null, MIME_TYPE, MESSAGE_ENCODED)));
+        assertEquals(NAME + PIPE + MESSAGE_ENCODED, EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(NAME, null, null, MESSAGE_ENCODED)));
+        assertEquals(content, EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(null, null, MIME_TYPE, MESSAGE_ENCODED)));
+        assertEquals(MESSAGE_ENCODED, EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(null, null, null, MESSAGE_ENCODED)));
+        assertEquals("", EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(null, null, null, null)));
+    }
+
+
+    /**
+     * Test that a name which looks like a timestamp is separated by an empty timestamp
+     */
+    @Test
+    public void testFormatNameLikeTimestamp() {
+        for (String name : TIMESTAMP_LIKE_NAMES) {
+            assertEquals(name + PIPE + PIPE + MESSAGE_ENCODED, EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(name, null, null, MESSAGE_ENCODED)));
+            assertEquals(name + PIPE + TIMESTAMP_STRING + PIPE + MESSAGE_ENCODED, EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(name, TIMESTAMP, null, MESSAGE_ENCODED)));
+        }
+    }
+
+
+    /**
+     * Test parsing of a timestamp without fraction of a second
+     */
+    @Test
+    public void testParseTimestampWithoutFraction() {
+        final Instant timestamp = Instant.parse(TIMESTAMP_WITHOUT_FRACTION_STRING);
+
+        assertEqualsBinaryObject(null, timestamp, null, MESSAGE_ENCODED, TIMESTAMP_WITHOUT_FRACTION_STRING + PIPE + MESSAGE_ENCODED);
+        assertEqualsBinaryObject(NAME, timestamp, null, MESSAGE_ENCODED, NAME + PIPE + TIMESTAMP_WITHOUT_FRACTION_STRING + PIPE + MESSAGE_ENCODED);
+    }
+
+
+    /**
+     * Test that a value which only resembles a timestamp without fraction of a second is not parsed as timestamp
+     */
+    @Test
+    public void testParseInvalidTimestampWithoutFraction() {
+        for (String value : List.of("2021-03-15T08:59Z", "2021-03-15T25:00:00Z", "12T5Z", "12345TZ")) {
+            assertEqualsBinaryObject(value, null, null, MESSAGE_ENCODED, value + PIPE + MESSAGE_ENCODED);
+            assertEqualsBinaryObject(NAME, null, null, MESSAGE_ENCODED, NAME + PIPE + value + PIPE + MESSAGE_ENCODED);
+        }
+    }
+
+
+    /**
+     * Test a value with and without timestamp: it must be parsed, formatted and merged without any change
+     */
+    @Test
+    public void testValueUnchanged() {
+        assertValueUnchanged(null, "");
+        assertValueUnchanged(Instant.parse(TIMESTAMP_NANOSECONDS_STRING), TIMESTAMP_NANOSECONDS_STRING + PIPE);
+    }
+
+
+    /**
+     * Test that a formatted object can be parsed back into an equal object
+     */
+    @Test
+    public void testFormatParseRoundTrip() {
+        List<String> names = new ArrayList<>(TIMESTAMP_LIKE_NAMES);
+        names.add(null);
+        names.add(NAME);
+        names.add("my:/resource/name.txt");
+
+        Instant[] timestamps = {null, TIMESTAMP, Instant.parse(TIMESTAMP_WITHOUT_FRACTION_STRING), Instant.parse("2021-03-15T08:59:22.123456789Z")};
+        String[] mimetypes = {null, MIME_TYPE};
+
+        List<Executable> checks = new ArrayList<>();
+        for (String name : names) {
+            for (Instant timestamp : timestamps) {
+                for (String mimetype : mimetypes) {
+                    checks.add(() -> assertEqualsBinaryObject(name, timestamp, mimetype, MESSAGE_ENCODED,
+                                                                      EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(name, timestamp, mimetype, MESSAGE_ENCODED))));
+                }
+                checks.add(() -> assertEqualsBinaryObject(name, timestamp, MIME_TYPE, null,
+                                                                  EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(name, timestamp, MIME_TYPE, null))));
+            }
+        }
+
+        assertAll(checks);
+    }
+
+
+    /**
+     * Assert that a value is parsed, formatted and merged without any change
+     *
+     * @param timestamp the expected timestamp
+     * @param timestampPart the timestamp part of the value including its separator or an empty string
+     */
+    private void assertValueUnchanged(Instant timestamp, String timestampPart) {
+        final String name = "my_list.json";
+        final String mimetype = "application/json";
+        final String value = name + PIPE + timestampPart + BRACE_START + mimetype + BRACE_END + MESSAGE_ENCODED;
+
+        // parse
+        assertEqualsBinaryObject(name, timestamp, mimetype, MESSAGE_ENCODED, value);
+
+        // format
+        assertEquals(value, EnumKeyValueConfigurationBinaryObjectParser.getInstance().format(new EnumKeyValueConfigurationBinaryObject(name, timestamp, mimetype, MESSAGE_ENCODED)));
+
+        // merge with a default value
+        EnumKeyValueConfiguration enumKeyValueConfiguration = new EnumKeyValueConfiguration();
+        enumKeyValueConfiguration.setDataType(EnumKeyValueConfigurationDataType.BINARY);
+        enumKeyValueConfiguration.setDefaultValue("default.json|{application/json}");
+        assertEquals(value, EnumKeyValueConfigurationBinaryObjectParser.getInstance().mergeDefaultValues(enumKeyValueConfiguration, value));
+    }
+
+
     /**
      * Assert
      *

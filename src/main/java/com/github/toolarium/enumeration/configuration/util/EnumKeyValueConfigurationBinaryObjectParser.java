@@ -149,7 +149,8 @@ public final class EnumKeyValueConfigurationBinaryObjectParser {
      *           or <code>myfile.txt|VGV4dAo=</code> 
      *           or <code>{text/plain}VGV4dAo=</code>
      *           or <code>{text/plain}</code>  
-     *           or <code>VGV4dAo=</code>  
+     *           or <code>VGV4dAo=</code>
+     *         A missing timestamp is left out. Only if the name itself looks like a timestamp it is kept empty, e.g. <code>12345||{text/plain}VGV4dAo=</code>
      */
     public String format(IEnumKeyValueConfigurationBinaryObject enumKeyValueConfigurationBinaryObject) {
         StringBuilder builder = new StringBuilder();
@@ -160,6 +161,9 @@ public final class EnumKeyValueConfigurationBinaryObjectParser {
         
         if (enumKeyValueConfigurationBinaryObject.getTimestamp() != null) {
             builder.append(enumKeyValueConfigurationBinaryObject.getTimestamp());
+            builder.append(EnumKeyValueConfigurationBinaryObjectParser.SEPARATOR);
+        } else if (isTimestamp(enumKeyValueConfigurationBinaryObject.getName())) {
+            // keep an empty timestamp, otherwise the name would be parsed as timestamp
             builder.append(EnumKeyValueConfigurationBinaryObjectParser.SEPARATOR);
         }
 
@@ -262,33 +266,65 @@ public final class EnumKeyValueConfigurationBinaryObjectParser {
      * @throws DateTimeParseException In case of an invalid date format
      */
     private Instant parseTimestamp(String inputTimestamp) throws DateTimeParseException {
-        
-        if (inputTimestamp == null) {
+        if (!isTimestamp(inputTimestamp)) {
             return null;
         }
-        
+
+        return DateUtil.getInstance().parseTimestamp(inputTimestamp);
+    }
+
+
+    /**
+     * Check if the input looks like a timestamp. It is not verified if it is a valid timestamp.
+     *
+     * @param input the input
+     * @return true if it is interpreted as a timestamp
+     */
+    private boolean isTimestamp(String input) {
+        if (input == null) {
+            return false;
+        }
+
         // it could have date and time
-        String[] timestampSplit = inputTimestamp.trim().split("T");
+        String[] timestampSplit = input.trim().split("T");
         if (timestampSplit.length == 0) {
-            return null;
+            return false;
         }
 
         // check date
         if (!isNumber(timestampSplit[0].split("-"))) {
-            return null;
+            return false;
         }
 
         // check time (hour, minute, seconds), ignore milliseconds and timezone
         if (timestampSplit.length > 1) {
             String[] simpleTime = timestampSplit[1].split("\\.");
-            if (simpleTime != null && simpleTime.length > 0) {
-                if (!isNumber(simpleTime[0].split(":"))) {
-                    return null;
+            if (simpleTime.length > 0) {
+                if (simpleTime[0].endsWith("Z")) {
+                    // no fraction of a second: only a valid timestamp is accepted, anything else is not a timestamp
+                    return isValidTimestamp(input);
                 }
+
+                return isNumber(simpleTime[0].split(":"));
             }
         }
 
-        return DateUtil.getInstance().parseTimestamp(inputTimestamp);
+        return true;
+    }
+
+
+    /**
+     * Check if the input is a valid timestamp
+     *
+     * @param input the input
+     * @return true if it is a valid timestamp
+     */
+    private boolean isValidTimestamp(String input) {
+        try {
+            return DateUtil.getInstance().parseTimestamp(input) != null;
+        } catch (DateTimeParseException e) {
+            return false;
+        }
     }
 
 

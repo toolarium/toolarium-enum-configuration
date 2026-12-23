@@ -5,7 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [ 1.3.5 ] - 2026-12-07
+## [ 1.3.5 ] - 2026-12-23
+### Changed
+- Since 1.3.4, a binary value without timestamp is stored and returned without one; up to 1.3.3 the current time was
+  added. Set the timestamp explicitly if you need it, and expect a missing timestamp when reading.
+
+### Fixed
+- Binary values without timestamp could not be written or read if the name looks like a number or a date, e.g. `12345`.
+- The timestamp of a binary value was lost if it had no fraction of a second, e.g. `2021-03-15T08:59:22Z`.
 
 ## [ 1.3.4 ] - 2026-12-07
 ### Fixed
